@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            color: #333;
+        }
+        h1 {
+            color: #1a73e8;
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+        h3, h4 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .introduction {
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #eee;
+        }
+        .endpoint {
+            background-color: #e3f2fd;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: monospace;
+            margin: 25px 0;
+        }
+        .endpoint h3 {
+            margin: 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            padding: 12px;
+            border: 1px solid #ddd;
+        }
+        th {
+            background-color: #f5f5f5;
+            font-weight: bold;
+        }
+        pre {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+        .endpoint {
+            background-color: #e3f2fd;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>策略回复 Agent-技能调用文档</h1>
+
+    <div class="introduction">
+        <p>灵犀平台对外提供接口采用认证accessKey的方式，所有调用请求都需要在header头信息中添加<span style="font-weight:bold;">'access-key'</span>和<span style="font-weight:bold;">'access-channel'</span>头信息。</p>
+
+<p>access-channel和access-key请联系对应机器人管理员创建！</p>
+
+<p>调用地址：</p>
+<p><strong>保险：</strong></p>
+<p>生产环境：http://za-aigc-platform.prd.za.biz</p>
+<p>预发环境：http://za-aigc-platform.pre.za.biz</p>
+<p>测试环境：http://za-aigc-platform.test.za.biz</p><br><br>
+
+<p><strong>国际：</strong></p>
+<p>UAT环境：http://zaip-aigc-platform-service.uat.if.za 或 http://10.30.2.8:31020/aigc-platform-service</p>
+<p>生产环境：http://zaip-pms-insidein-appgw.prd.if.za/aigc-platform-service</p>
+    </div>
+
+    <h4>请求方式/路径</h4>
+    <div class="endpoint">
+        <h3>POST /v2/bots/b2024031417506609/s2025112416478503/execute</h3>
+    </div>
+
+
+    <h4>请求头</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>名称</th>
+                <th>必须</th>
+                <th>备注</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>access-key</td>
+                <td>是</td>
+                <td>授权AK</td>
+            </tr>
+            <tr>
+                <td>access-channel</td>
+                <td>是</td>
+                <td>访问渠道</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h4>请求体</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>名称</th>
+                <th>类型</th>
+                <th>必须</th>
+                <th>备注</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>sessionId</td>
+                <td>string</td>
+                <td>否</td>
+                <td>会话id，非必须，传入后技能就可使用在灵犀保存的skill历史执行记录，如不使用请置空</td>
+            </tr>
+            <tr>
+                <td>isNeedSession</td>
+                <td>boolean</td>
+                <td>否</td>
+                <td>是否需要会话，非必须，默认值false，如果传入true，在没有传入sessionId的情况下，会自动在灵犀创建一个会话，并返回一个会话id</td>
+            </tr>
+            <tr>
+                <td>skillParams</td>
+                <td>json</td>
+                <td>是</td>
+                <td>技能执行所需参数</td>
+            </tr>
+                <tr>
+                    <td>skillParams.history</td>
+                    <td>string</td>
+                    <td>否</td>
+                    <td>对话历史记录</td>
+                </tr>
+                <tr>
+                    <td>skillParams.current_msg</td>
+                    <td>string</td>
+                    <td>否</td>
+                    <td>用户当前轮说的话。</td>
+                </tr>
+                <tr>
+                    <td>skillParams.speculative_msg</td>
+                    <td>string</td>
+                    <td>否</td>
+                    <td>接话 Agent 刚刚生成的“接话内容”</td>
+                </tr>
+        </tbody>
+    </table>
+
+    <h4>请求示例</h4>
+    <pre>
+{
+    "skillParams": {"current_msg":"","history":"","speculative_msg":""},
+    "isNeedSession": false
+}
+</pre>
+
+    <h4>响应数据结构</h4>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>名称</th>
+                    <th>类型</th>
+                    <th>备注</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>code</td>
+                    <td>string</td>
+                    <td>状态码</td>
+                </tr>
+                <tr>
+                    <td>success</td>
+                    <td>boolean</td>
+                    <td>是否调用成功</td>
+                </tr>
+                <tr>
+                    <td>message</td>
+                    <td>string</td>
+                    <td>状态信息</td>
+                </tr>
+                <tr>
+                    <td>sessionId</td>
+                    <td>string</td>
+                    <td>本次调用产生的会话id</td>
+                </tr>
+                <tr>
+                    <td>requestId</td>
+                    <td>string</td>
+                    <td>本次调用产生的请求id</td>
+                </tr>
+                <tr>
+                    <td>traceId</td>
+                    <td>string</td>
+                    <td>本次调用的调用链id</td>
+                </tr>
+                <tr>
+                    <td>data</td>
+                    <td>string</td>
+                    <td>技能执行结果</td>
+                </tr>
+
+            </tbody>
+        </table>
+
+        <h4>响应示例</h4>
+        <pre>
+{
+    "traceId": "98ca7542c915a4d4c620ab9f7de60caf",
+    "code": 200,
+    "data": "string content",
+    "success": true,
+    "requestId": "d3c82e80b70b45f09cace1020e9b8c43",
+    "sessionId": "testSession",
+    "message": "操作成功"
+}
+</pre>
+</body>
+</html>

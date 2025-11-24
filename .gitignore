@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Audio/Video files (可选，根据需要调整)
+*.wav
+*.mp3
+*.mp4
+
+# Output directories
+tts_output/
+spectrograms/
+
+# Temporary files
+temp.md
+*.tmp
+*.bak
+
+# Documents (个人笔记等)
+*.docx
+*.epub
+*.pdf
+关于说话的一切.epub
+真理之锚.md
+会议待办.md
+项目总结与规划.md
+AI协催.md
+*工作周报*.md
+*会议纪要*.md
+1117-1121.md
+
+# HTML templates (如果是生成的)
+templates/
