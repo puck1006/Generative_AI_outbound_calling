@@ -278,14 +278,119 @@ class AudioPlayer:
         self.wait_finish()
         self.start()
 
-# ==================== 后台TTS任务（复用连接）====================
+# ==================== TTS连接池 ====================
+class TTSConnectionPool:
+    """TTS WebSocket 连接池，预先建立连接，按需分配"""
+    def __init__(self, pool_size: int = 3):
+        self.pool_size = pool_size
+        self.pool = asyncio.Queue()
+        self.connections = []
+        
+    async def initialize(self):
+        """预先建立 pool_size 个连接"""
+        print(f"🔌 正在建立 TTS 连接池 (大小: {self.pool_size})...")
+        
+        endpoint = CONFIG['volcengine']['endpoint']
+        ssl_context = ssl.create_default_context()
+        ssl_context.check_hostname = False
+        ssl_context.verify_mode = ssl.CERT_NONE
+        
+        for i in range(self.pool_size):
+            headers = {
+                "X-Api-App-Key": CONFIG['volcengine']['appid'],
+                "X-Api-Access-Key": CONFIG['volcengine']['access_token'],
+                "X-Api-Resource-Id": "volc.megatts.default",
+                "X-Api-Connect-Id": str(uuid.uuid4()),
+            }
+            ws = await websockets.connect(
+                endpoint, additional_headers=headers,
+                max_size=10 * 1024 * 1024, ssl=ssl_context
+            )
+            await start_connection(ws)
+            await wait_for_event(ws, MsgType.FullServerResponse, EventType.ConnectionStarted)
+            
+            self.connections.append(ws)
+            await self.pool.put(ws)
+            print(f"  ✅ 连接 {i+1}/{self.pool_size} 已建立")
+        
+        print(f"✅ TTS 连接池初始化完成")
+    
+    async def acquire(self):
+        """获取一个连接（如果池空了会阻塞等待）"""
+        return await self.pool.get()
+    
+    async def release(self, ws, discard: bool = False):
+        """
+        归还连接到池中
+        :param ws: WebSocket连接对象
+        :param discard: 是否废弃该连接（如果连接已脏）
+        """
+        if discard:
+            print("    🗑️ 废弃脏连接，正在补充新连接...")
+            # 1. 关闭旧连接
+            try:
+                await ws.close()
+            except:
+                pass
+            
+            # 2. 移除旧连接记录
+            if ws in self.connections:
+                self.connections.remove(ws)
+            
+            # 3. 创建新连接补充
+            asyncio.create_task(self._add_new_connection())
+        else:
+            # 正常归还
+            await self.pool.put(ws)
+
+    async def _add_new_connection(self):
+        """创建一个新连接并加入池中"""
+        try:
+            endpoint = CONFIG['volcengine']['endpoint']
+            ssl_context = ssl.create_default_context()
+            ssl_context.check_hostname = False
+            ssl_context.verify_mode = ssl.CERT_NONE
+            
+            headers = {
+                "X-Api-App-Key": CONFIG['volcengine']['appid'],
+                "X-Api-Access-Key": CONFIG['volcengine']['access_token'],
+                "X-Api-Resource-Id": "volc.megatts.default",
+                "X-Api-Connect-Id": str(uuid.uuid4()),
+            }
+            ws = await websockets.connect(
+                endpoint, additional_headers=headers,
+                max_size=10 * 1024 * 1024, ssl=ssl_context
+            )
+            await start_connection(ws)
+            await wait_for_event(ws, MsgType.FullServerResponse, EventType.ConnectionStarted)
+            
+            self.connections.append(ws)
+            await self.pool.put(ws)
+            print(f"    ✅ 新连接已补充 (当前池大小: {self.pool.qsize() + 1})")
+        except Exception as e:
+            print(f"    ❌ 补充连接失败: {e}")
+    
+    async def close_all(self):
+        """关闭所有连接"""
+        print("\n🔌 正在关闭 TTS 连接池...")
+        for ws in self.connections:
+            try:
+                await finish_connection(ws)
+                await wait_for_event(ws, MsgType.FullServerResponse, EventType.ConnectionFinished)
+                await ws.close()
+            except:
+                pass
+        print("✅ 连接池已关闭")
+
+
+# ==================== 后台TTS任务（连接池架构）====================
 class TTSTask:
-    """后台TTS任务，复用全局WebSocket连接"""
-    def __init__(self, websocket, text: str, version: int, pre_delay: float = 0.0):
-        self.websocket = websocket
+    """后台TTS任务，从连接池获取连接"""
+    def __init__(self, pool: TTSConnectionPool, text: str, version: int, pre_delay: float = 0.0):
+        self.pool = pool
         self.text = text
         self.version = version
-        self.pre_delay = pre_delay  # 模拟文本生成延迟
+        self.pre_delay = pre_delay
         self.audio_buffer = bytearray()
         self.first_audio_time = None
         self.is_finished = False
@@ -298,25 +403,28 @@ class TTSTask:
         # 模拟等待文本生成的时间
         if self.pre_delay > 0:
             await asyncio.sleep(self.pre_delay)
-            
-        base_request = {
-            "user": {"uid": str(uuid.uuid4())},
-            "namespace": "BidirectionalTTS",
-            "req_params": {
-                "model": CONFIG['volcengine']['model'],
-                "speaker": CONFIG['volcengine']['speaker_id'],
-                "audio_params": CONFIG['volcengine']['audio'],
-                "additions": json.dumps({"disable_markdown_filter": False}),
-            },
-        }
         
-        start_req = copy.deepcopy(base_request)
-        start_req["event"] = EventType.StartSession
-        session_id = str(uuid.uuid4())
+        # 从连接池获取连接
+        websocket = await self.pool.acquire()
         
         try:
-            await start_session(self.websocket, json.dumps(start_req).encode(), session_id)
-            await wait_for_event(self.websocket, MsgType.FullServerResponse, EventType.SessionStarted)
+            base_request = {
+                "user": {"uid": str(uuid.uuid4())},
+                "namespace": "BidirectionalTTS",
+                "req_params": {
+                    "model": CONFIG['volcengine']['model'],
+                    "speaker": CONFIG['volcengine']['speaker_id'],
+                    "audio_params": CONFIG['volcengine']['audio'],
+                    "additions": json.dumps({"disable_markdown_filter": False}),
+                },
+            }
+            
+            start_req = copy.deepcopy(base_request)
+            start_req["event"] = EventType.StartSession
+            session_id = str(uuid.uuid4())
+            
+            await start_session(websocket, json.dumps(start_req).encode(), session_id)
+            await wait_for_event(websocket, MsgType.FullServerResponse, EventType.SessionStarted)
             
             # 发送字符
             async def send_chars():
@@ -324,15 +432,15 @@ class TTSTask:
                     req = copy.deepcopy(base_request)
                     req["event"] = EventType.TaskRequest
                     req["req_params"]["text"] = char
-                    await task_request(self.websocket, json.dumps(req).encode(), session_id)
+                    await task_request(websocket, json.dumps(req).encode(), session_id)
                     await asyncio.sleep(CONFIG['volcengine']['char_interval'])
-                await finish_session(self.websocket, session_id)
+                await finish_session(websocket, session_id)
             
             send_task = asyncio.create_task(send_chars())
             
             # 接收音频
             while True:
-                msg = await receive_message(self.websocket)
+                msg = await receive_message(websocket)
                 if msg.type == MsgType.FullServerResponse:
                     if msg.event == EventType.SessionFinished:
                         self.is_finished = True
@@ -347,10 +455,20 @@ class TTSTask:
             
             await send_task
             
+            self.is_finished = True # 标记为正常结束
+            
+        except asyncio.CancelledError:
+            print(f"    🛑 TTS v{self.version} 已取消")
+            self.data_ready_event.set()
+            raise
         except Exception as e:
             print(f"    ❌ TTS v{self.version} 错误: {e}")
-            self.is_finished = True
             self.data_ready_event.set()
+        finally:
+            # 只有正常结束（SessionFinished）的连接才是干净的
+            # 被取消或报错的连接可能残留数据，必须废弃
+            is_dirty = not self.is_finished
+            await self.pool.release(websocket, discard=is_dirty)
     
     def start(self):
         """启动后台任务"""
@@ -367,13 +485,24 @@ class TTSTask:
 
 # ==================== 主引擎 ====================
 class Engine:
-    def __init__(self, websocket):
-        self.websocket = websocket
+    def __init__(self):
         self.asr = MockASR()
         self.agent = SpeculativeAgent()
         self.strategy = StrategyLLM()
         self.player = AudioPlayer()
         self.tasks = {}
+        self.current_spec_task = None
+        self.tts_pool = TTSConnectionPool(pool_size=3)  # 🆕 连接池
+    
+    async def initialize(self):
+        """初始化 TTS 连接池"""
+        await self.tts_pool.initialize()
+    
+    async def close(self):
+        """关闭连接池"""
+        await self.tts_pool.close_all()
+        if self.player:
+            self.player.stop()
         
     async def process(self, user_input: str):
         # 检测测试场景并调整参数
@@ -426,9 +555,20 @@ class Engine:
             t_gen = time.time()
             print(f"  🧠 [+{int((t_gen-t0)*1000)}ms] 投机 v{version}: {text}")
             
-            # 启动后台TTS任务（不等待完成）
-            task = TTSTask(self.websocket, text, version, pre_delay=tts_pre_delay)
+            # 🆕 取消旧的接话任务（如果存在）
+            if self.current_spec_task and not self.current_spec_task.is_finished:
+                print(f"    🛑 取消旧接话 TTS v{version-1}")
+                self.current_spec_task.task.cancel()
+                # 等待旧任务结束（会自动归还连接）
+                try:
+                    await self.current_spec_task.task
+                except asyncio.CancelledError:
+                    pass
+            
+            # 启动新的接话TTS任务（从连接池获取）
+            task = TTSTask(self.tts_pool, text, version, pre_delay=tts_pre_delay)
             self.tasks[version] = task
+            self.current_spec_task = task
             task.start()
         
         t_speech_end = time.time()
@@ -496,7 +636,8 @@ class Engine:
                     else:
                         await asyncio.sleep(0.01)
                 
-                # 策略生成完成了，但我们要把剩下的接话音频喂完！
+                
+                # 策略生成完成了，继续喂入剩余接话音频，确保接话播完
                 print("  📝 策略生成完毕，继续喂入剩余接话音频...")
                 while not latest_task.is_finished or offset < len(latest_task.audio_buffer):
                     if offset < len(latest_task.audio_buffer):
@@ -515,14 +656,14 @@ class Engine:
         
         # 切换播放器并播放策略回复
         print("  🔄 切换播放器 (等待接话播完)...")
-        self.player.wait_finish() # 等待接话完整播完
+        self.player.wait_finish()  # 等待接话完整播完
         self.player.start()       # 重启播放器
         
         t_strat_play = time.time()
         print(f"  🔊 [+{int((t_strat_play-t0)*1000)}ms] 开始播放策略回复...")
         
-        # 合成并播放策略回复
-        strategy_task = TTSTask(self.websocket, strategy_reply, version + 1)
+        # 合成并播放策略回复（从连接池获取）
+        strategy_task = TTSTask(self.tts_pool, strategy_reply, version + 1)
         strategy_task.start()
         
         # 流式播放策略回复
@@ -544,33 +685,12 @@ class Engine:
         CONFIG['architecture']['agent_generation_time'] = original_agent
 
 async def main():
-    # 建立 WebSocket 连接
-    print("\n🚀 生成式外呼 v4.Final - 连接复用 + 优化文案版本")
+    print("\n🚀 生成式外呼 v4.Final - 连接池架构 (生产级)")
     print("="*60)
-    print("🔌 正在建立 WebSocket 连接...")
     
-    endpoint = CONFIG['volcengine']['endpoint']
-    headers = {
-        "X-Api-App-Key": CONFIG['volcengine']['appid'],
-        "X-Api-Access-Key": CONFIG['volcengine']['access_token'],
-        "X-Api-Resource-Id": "volc.megatts.default",
-        "X-Api-Connect-Id": str(uuid.uuid4()),
-    }
-    ssl_context = ssl.create_default_context()
-    ssl_context.check_hostname = False
-    ssl_context.verify_mode = ssl.CERT_NONE
+    engine = Engine()
+    await engine.initialize()  # 初始化连接池
     
-    websocket = await websockets.connect(
-        endpoint,
-        additional_headers=headers,
-        max_size=10 * 1024 * 1024,
-        ssl=ssl_context
-    )
-    
-    await start_connection(websocket)
-    await wait_for_event(websocket, MsgType.FullServerResponse, EventType.ConnectionStarted)
-    
-    print("✅ WebSocket 连接已建立!")
     print("="*60)
     print("📋 预设测试用例:")
     print("   1. 我想咨询关于逾期的问题")
@@ -581,8 +701,6 @@ async def main():
     print("   5. [合成] 逾期问题")
     print("   6. [生成] 逾期")
     print("\n输入 'q' 退出\n")
-    
-    engine = Engine(websocket)
     
     try:
         while True:
@@ -610,23 +728,7 @@ async def main():
                 import traceback
                 traceback.print_exc()
     finally:
-        # 关闭连接
-        print("\n🔌 正在关闭 WebSocket 连接...")
-        try:
-            await finish_connection(websocket)
-            await wait_for_event(websocket, MsgType.FullServerResponse, EventType.ConnectionFinished)
-        except:
-            pass
-        
-        try:
-            await websocket.close()
-        except:
-            pass
-        
-        if engine.player:
-            engine.player.stop()
-        
-        print("✅ 连接已关闭")
+        await engine.close()
 
 if __name__ == "__main__":
     asyncio.run(main())
