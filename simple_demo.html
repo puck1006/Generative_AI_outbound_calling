@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生成式外呼系统 Demo - 音频播放测试</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-dark: #0a0e27;
+            --bg-card: #151932;
+            --primary: #6366f1;
+            --primary-light: #818cf8;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --border: #1f2937;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, var(--bg-dark) 0%, #1a1f3e 100%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: 20px;
+            padding: 3rem;
+            border: 1px solid var(--border);
+            box-shadow: 0 20px 60px rgba(99, 102, 241, 0.15);
+        }
+
+        h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary-light), var(--primary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-align: center;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: var(--text-secondary);
+            margin-bottom: 3rem;
+        }
+
+        .input-group {
+            margin-bottom: 2rem;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 0.75rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .input-field {
+            width: 100%;
+            background: var(--bg-dark);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            color: var(--text-primary);
+            font-size: 1rem;
+            font-family: inherit;
+            transition: all 0.2s ease;
+        }
+
+        .input-field:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        }
+
+        .btn {
+            width: 100%;
+            padding: 1.25rem;
+            border: none;
+            border-radius:12px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: white;
+            margin-bottom: 2rem;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(99, 102, 241, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .metric {
+            background: var(--bg-dark);
+            padding: 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            text-align: center;
+        }
+
+        .metric-label {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.75rem;
+            font-weight: 500;
+        }
+
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--primary-light);
+        }
+
+        .metric-unit {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-left: 0.25rem;
+        }
+
+        .status {
+            text-align: center;
+            padding: 1rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            font-weight: 500;
+        }
+
+        .status.idle {
+            background: rgba(156, 163, 175, 0.1);
+            color: var(--text-secondary);
+        }
+
+        .status.processing {
+            background: rgba(245, 158, 11, 0.1);
+            color: var(--warning);
+        }
+
+        .status.success {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--success);
+        }
+
+        .status.error {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--danger);
+        }
+
+        .audio-controls {
+            background: var(--bg-dark);
+            padding: 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            margin-bottom: 1.5rem;
+        }
+
+        audio {
+            width: 100%;
+            height: 50px;
+            margin-top: 1rem;
+        }
+
+        .preset-buttons {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .preset-btn {
+            background: var(--bg-dark);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1rem;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: inherit;
+            font-size: 0.95rem;
+            text-align: left;
+        }
+
+        .preset-btn:hover {
+            border-color: var(--primary);
+            transform: translateX(4px);
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 768px) {
+            .metrics {
+                grid-template-columns: 1fr;
+            }
+            .preset-buttons {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🎯 TTS 延迟测试系统</h1>
+            <p class="subtitle">输入文本 → TTS合成 → 音频播放 → 延迟测量</p>
+
+            <div class="status idle" id="status">就绪</div>
+
+            <div class="preset-buttons">
+                <button class="preset-btn" onclick="loadPreset('您好，我是众安贷客服，您的账户有300元逾期未还')">
+                    📞 首催场景
+                </button>
+                <button class="preset-btn" onclick="loadPreset('您之前说今天会还款，但现在还没收到，是遇到什么困难了吗')">
+                    🔔 复催场景
+                </button>
+                <button class="preset-btn" onclick="loadPreset('我理解您的情况，那您看明天下午能处理吗')">
+                    💬 协商场景
+                </button>
+                <button class="preset-btn" onclick="loadPreset('好的，那我们约定明天下午2点前还款，我会为您做好记录')">
+                    ✅ 确认场景
+                </button>
+            </div>
+
+            <div class="input-group">
+                <label for="textInput">输入文本</label>
+                <textarea 
+                    id="textInput" 
+                    class="input-field" 
+                    rows="3" 
+                    placeholder="输入要合成的文本..."></textarea>
+            </div>
+
+            <button class="btn" id="synthesizeBtn" onclick="synthesize()">
+                🎤 开始合成并播放
+            </button>
+
+            <div class="metrics">
+                <div class="metric">
+                    <div class="metric-label">首包延迟</div>
+                    <div class="metric-value">
+                        <span id="firstPacketLatency">-</span>
+                        <span class="metric-unit">ms</span>
+                    </div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">总延迟</div>
+                    <div class="metric-value">
+                        <span id="totalLatency">-</span>
+                        <span class="metric-unit">ms</span>
+                    </div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">音频大小</div>
+                    <div class="metric-value">
+                        <span id="audioSize">-</span>
+                        <span class="metric-unit">KB</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="audio-controls">
+                <div style="color: var(--text-secondary); margin-bottom: 0.5rem; font-size: 0.9rem;">
+                    🔊 音频播放器
+                </div>
+                <audio id="audioPlayer" controls></audio>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let synthesisStartTime = 0;
+        let audioChunks = [];  // 存储音频块
+        let mediaSource = null;
+        let sourceBuffer = null;
+
+        function initWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws`;
+            
+            ws = new WebSocket(wsUrl);
+
+            ws.onopen = () => {
+                console.log('✅ WebSocket 连接已建立');
+                setStatus('就绪', 'success');
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                handleServerMessage(data);
+            };
+
+            ws.onerror = (error) => {
+                console.error('❌ WebSocket 错误:', error);
+                setStatus('连接错误', 'error');
+            };
+
+            ws.onclose = () => {
+                console.log('🔌 WebSocket 连接关闭');
+                setStatus('连接断开，正在重连...', 'idle');
+                setTimeout(initWebSocket, 3000);
+            };
+        }
+
+        function handleServerMessage(data) {
+            console.log('📩 收到消息:', data.type, data);
+
+            switch(data.type) {
+                case 'status':
+                    setStatus(data.message, 'processing');
+                    break;
+
+                case 'first_packet':
+                    // 收到第一包音频
+                    console.log(`🎵 首包延迟: ${data.latency.toFixed(1)}ms`);
+                    document.getElementById('firstPacketLatency').textContent = Math.round(data.latency);
+                    
+                    // 准备流式播放
+                    audioChunks = [];
+                    initStreamAudio();
+                    break;
+
+                case 'audio_chunk':
+                    // 🎯 流式接收音频块
+                    console.log(`🎵 收到音频块 #${data.chunk_index}`);
+                    
+                    // 将base64转为二进制
+                    const binaryString = atob(data.data);
+                    const bytes = new Uint8Array(binaryString.length);
+                    for (let i = 0; i < binaryString.length; i++) {
+                        bytes[i] = binaryString.charCodeAt(i);
+                    }
+                    
+                    audioChunks.push(bytes);
+                    
+                    // 如果是第一块，立即开始播放
+                    if (data.chunk_index === 0) {
+                        playStreamAudio();
+                    }
+                    break;
+
+                case 'synthesis_complete':
+                    // 合成完成
+                    console.log(`✅ 合成完成: ${data.total_latency.toFixed(1)}ms, 共 ${data.chunks_sent} 个音频块`);
+                    
+                    document.getElementById('totalLatency').textContent = Math.round(data.total_latency);
+                    document.getElementById('audioSize').textContent = (data.audio_size / 1024).toFixed(1);
+                    
+                    // 播放所有累积的音频
+                    finalizeStreamAudio();
+                    
+                    setStatus('合成完成，正在播放...', 'success');
+                    document.getElementById('synthesizeBtn').disabled = false;
+                    break;
+
+                case 'error':
+                    setStatus(`错误: ${data.message}`, 'error');
+                    document.getElementById('synthesizeBtn').disabled = false;
+                    break;
+            }
+        }
+
+        function initStreamAudio() {
+            // 初始化流式音频播放
+            console.log('🎬 初始化流式音频播放');
+            audioChunks = [];
+        }
+
+        function playStreamAudio() {
+            // 开始流式播放
+            console.log('🔊 开始流式播放');
+        }
+
+        function finalizeStreamAudio() {
+            // 合并所有音频块并播放
+            if (audioChunks.length === 0) {
+                console.warn('⚠️ 没有音频数据');
+                return;
+            }
+
+            try {
+                // 计算总大小
+                let totalSize = 0;
+                for (const chunk of audioChunks) {
+                    totalSize += chunk.length;
+                }
+
+                // 合并所有块
+                const mergedAudio = new Uint8Array(totalSize);
+                let offset = 0;
+                for (const chunk of audioChunks) {
+                    mergedAudio.set(chunk, offset);
+                    offset += chunk.length;
+                }
+
+                // 创建blob并播放
+                const blob = new Blob([mergedAudio], { type: 'audio/mpeg' });
+                const url = URL.createObjectURL(blob);
+
+                const audioPlayer = document.getElementById('audioPlayer');
+                audioPlayer.src = url;
+                audioPlayer.play();
+
+                audioPlayer.onplay = () => {
+                    const playLatency = Date.now() - synthesisStartTime;
+                    console.log(`🔊 音频开始播放，端到端延迟: ${playLatency}ms`);
+                };
+
+                audioPlayer.onended = () => {
+                    setStatus('播放完成', 'success');
+                    URL.revokeObjectURL(url);
+                    audioChunks = [];
+                };
+
+            } catch (error) {
+                console.error('❌ 音频播放失败:', error);
+                setStatus('音频播放失败', 'error');
+            }
+        }
+
+        function synthesize() {
+            const text = document.getElementById('textInput').value.trim();
+            
+            if (!text) {
+                alert('请输入文本');
+                return;
+            }
+
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('WebSocket 未连接');
+                return;
+            }
+
+            synthesisStartTime = Date.now();
+
+            ws.send(JSON.stringify({
+                type: 'synthesize',
+                text: text
+            }));
+
+            document.getElementById('synthesizeBtn').disabled = true;
+            setStatus('正在合成...', 'processing');
+
+            // 重置指标
+            document.getElementById('firstPacketLatency').textContent = '-';
+            document.getElementById('totalLatency').textContent = '-';
+            document.getElementById('audioSize').textContent = '-';
+        }
+
+        function setStatus(message, type) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = `status ${type}`;
+        }
+
+        function loadPreset(text) {
+            document.getElementById('textInput').value = text;
+        }
+
+        // 页面加载时初始化
+        window.onload = () => {
+            initWebSocket();
+            // 设置默认文本
+            loadPreset('您好，我是众安贷客服，您的账户有300元逾期未还，请问什么时候可以处理下呢？');
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>智能催收发展时间轴</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap");
+
+      body {
+        margin: 0;
+        padding: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        background-color: #f5f7fa;
+        font-family: "Noto Sans SC", sans-serif;
+        overflow: hidden;
+      }
+
+      .container {
+        width: 1400px;
+        height: 700px;
+        background: #ffffff;
+        border-radius: 20px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        padding: 40px;
+      }
+
+      .header {
+        position: absolute;
+        top: 60px;
+        left: 80px;
+      }
+
+      .title {
+        font-size: 36px;
+        font-weight: 700;
+        color: #2d3748;
+        margin-bottom: 10px;
+      }
+
+      .subtitle {
+        font-size: 18px;
+        color: #718096;
+      }
+
+      /* Timeline Container */
+      .timeline-wrapper {
+        position: relative;
+        width: 90%;
+        height: 300px;
+        display: flex;
+        align-items: center;
+        margin-top: 40px;
+      }
+
+      /* The Main Line */
+      .line {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 100%;
+        height: 4px;
+        background: #e2e8f0;
+        z-index: 1;
+        border-radius: 2px;
+      }
+
+      /* Progress Line (Gradient) */
+      .line-progress {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 100%; /* Full width as we are at the latest stage */
+        height: 4px;
+        background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+        z-index: 2;
+        border-radius: 2px;
+      }
+
+      /* Timeline Items */
+      .item {
+        position: relative;
+        z-index: 10;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+
+      /* Dot on the line */
+      .dot {
+        width: 20px;
+        height: 20px;
+        background: #fff;
+        border: 4px solid #764ba2;
+        border-radius: 50%;
+        margin-bottom: 20px; /* Space between dot and text below */
+        transition: transform 0.3s ease;
+        box-shadow: 0 0 0 4px rgba(118, 75, 162, 0.2);
+      }
+
+      .item:hover .dot {
+        transform: scale(1.3);
+        background: #764ba2;
+      }
+
+      /* Content positioning */
+      /* Alternating top and bottom for cleaner look */
+      .item:nth-child(odd) .content {
+        position: absolute;
+        bottom: 40px; /* Above the line */
+      }
+
+      .item:nth-child(even) .content {
+        position: absolute;
+        top: 40px; /* Below the line */
+      }
+
+      .date {
+        font-size: 16px;
+        font-weight: 700;
+        color: #667eea;
+        margin-bottom: 8px;
+        display: block;
+      }
+
+      .card {
+        background: white;
+        padding: 15px 20px;
+        border-radius: 12px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+        width: 180px;
+        border-left: 4px solid #764ba2;
+        transition: transform 0.3s ease;
+      }
+
+      .item:hover .card {
+        transform: translateY(-5px);
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12);
+      }
+
+      .card-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: #2d3748;
+        margin-bottom: 6px;
+      }
+
+      .card-desc {
+        font-size: 13px;
+        color: #718096;
+        line-height: 1.4;
+      }
+
+      /* Special styling for "Ongoing" */
+      .item.ongoing .dot {
+        background: #fff;
+        border-color: #f687b3;
+        box-shadow: 0 0 0 4px rgba(246, 135, 179, 0.3);
+        animation: pulse 2s infinite;
+      }
+
+      .item.ongoing .card {
+        border-left-color: #f687b3;
+        background: linear-gradient(135deg, #fff 0%, #fff5f7 100%);
+      }
+
+      .item.ongoing .date {
+        color: #d53f8c;
+      }
+
+      @keyframes pulse {
+        0% {
+          box-shadow: 0 0 0 0 rgba(246, 135, 179, 0.7);
+        }
+        70% {
+          box-shadow: 0 0 0 10px rgba(246, 135, 179, 0);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(246, 135, 179, 0);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <div class="title">智能催收项目演进路线</div>
+        <div class="subtitle">Smart Collection Project Timeline</div>
+      </div>
+
+      <div class="timeline-wrapper">
+        <div class="line"></div>
+        <div class="line-progress"></div>
+
+        <!-- 1. 2023.12 -->
+        <div class="item">
+          <div class="dot"></div>
+          <div class="content">
+            <span class="date">2023.12</span>
+            <div class="card">
+              <div class="card-title">项目启动</div>
+              <div class="card-desc">进入催收项目组</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. < 2024.03 -->
+        <div class="item">
+          <div class="dot"></div>
+          <div class="content">
+            <span class="date">2024.03 前</span>
+            <div class="card">
+              <div class="card-title">早期方案</div>
+              <div class="card-desc">灵犀意图识别<br />+ 供应商 CC</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 2024.03 Mid -->
+        <div class="item">
+          <div class="dot"></div>
+          <div class="content">
+            <span class="date">2024.03 中旬</span>
+            <div class="card">
+              <div class="card-title">催收 1.0</div>
+              <div class="card-desc">标准化流程上线</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 2025.04 -->
+        <div class="item">
+          <div class="dot"></div>
+          <div class="content">
+            <span class="date">2025.04</span>
+            <div class="card">
+              <div class="card-title">催收 2.0</div>
+              <div class="card-desc">Agent 架构升级</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. 2025.05 -->
+        <div class="item">
+          <div class="dot"></div>
+          <div class="content">
+            <span class="date">2025.05</span>
+            <div class="card">
+              <div class="card-title">AI 监工</div>
+              <div class="card-desc">质检与风控体系</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. 2025.11 -->
+        <div class="item">
+          <div class="dot"></div>
+          <div class="content">
+            <span class="date">2025.11</span>
+            <div class="card">
+              <div class="card-title">话术自迭代</div>
+              <div class="card-desc">数据飞轮闭环</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7. Ongoing -->
+        <div class="item ongoing">
+          <div class="dot"></div>
+          <div class="content">
+            <span class="date">正在进行</span>
+            <div class="card">
+              <div class="card-title">生成式外呼</div>
+              <div class="card-desc">端到端实时交互</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

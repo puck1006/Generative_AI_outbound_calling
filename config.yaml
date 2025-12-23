@@ -1,0 +1,56 @@
+# 生成式外呼系统配置文件
+
+# 火山引擎 TTS 配置
+volcengine:
+  appid: "5016422345"
+  access_token: "5bn0pKbGbFACgimTnDCKUgNwNd51bZPJ"
+  speaker_id: "S_kZXOHRXI1"
+  endpoint: "wss://openspeech.bytedance.com/api/v3/tts/bidirection"
+  model: "seed-tts-1.1"
+  
+  # 音频参数
+  audio:
+    format: "mp3"
+    sample_rate: 24000
+    enable_timestamp: true
+  
+  # 性能参数
+  performance:
+    char_interval: 0.005  # 字符发送间隔（秒）
+    max_concurrent_requests: 5  # 最大并发请求数
+
+# 灵犀技能 API 配置
+lingxi:
+  endpoint: "https://aigc-test.zhonganonline.com/api/proxy/bots/b2024031417506609/chat"
+  timeout: 30  # 超时时间（秒）
+
+# 接话系统配置
+quick_reply:
+  enabled: true
+  mode: "覆盖式TTS"  # 可选: "覆盖式TTS" 或 "预置音频库"
+  
+  # 预置接话词库
+  templates:
+    - "嗯"
+    - "好的"
+    - "我明白了"
+    - "您继续说"
+    - "是的"
+    - "好的我知道了"
+  
+  # 覆盖式TTS参数
+  covering_tts:
+    update_interval: 0.4  # ASR切片更新间隔（秒）
+    stop_latency: 0.08    # stop命令延迟（秒）
+
+# Web 服务配置
+web:
+  host: "0.0.0.0"
+  port: 8080
+  debug: true
+
+# 输出配置
+output:
+  save_audio: true
+  audio_dir: "tts_output"
+  log_level: "INFO"

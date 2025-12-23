@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>智能催收体系信息图</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap");
+
+      body {
+        margin: 0;
+        padding: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        background-color: #f0f2f5;
+        font-family: "Noto Sans SC", sans-serif;
+        overflow: hidden;
+      }
+
+      .slide-container {
+        width: 1600px;
+        height: 900px;
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        background: #ffffff;
+        position: relative;
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        overflow: hidden;
+      }
+
+      /* Background decoration */
+      .bg-blob {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(80px);
+        opacity: 0.4;
+        z-index: 0;
+      }
+      .blob-1 {
+        top: -10%;
+        left: -10%;
+        width: 600px;
+        height: 600px;
+        background: #a18cd1;
+      }
+      .blob-2 {
+        bottom: -10%;
+        right: -10%;
+        width: 700px;
+        height: 700px;
+        background: #fbc2eb;
+      }
+      .blob-3 {
+        top: 20%;
+        right: 20%;
+        width: 400px;
+        height: 400px;
+        background: #8fd3f4;
+      }
+
+      /* Central Hub */
+      .center-hub {
+        width: 380px;
+        height: 380px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        color: white;
+        z-index: 10;
+        box-shadow: 0 10px 30px rgba(118, 75, 162, 0.4);
+        position: relative;
+        border: 8px solid rgba(255, 255, 255, 0.2);
+      }
+
+      .center-title {
+        font-size: 42px;
+        font-weight: 700;
+        margin-bottom: 15px;
+        letter-spacing: 2px;
+        text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+      }
+
+      .center-subtitle {
+        font-size: 18px;
+        font-weight: 400;
+        opacity: 0.9;
+        text-align: center;
+        line-height: 1.6;
+        max-width: 80%;
+      }
+
+      /* Connecting Lines */
+      .connector {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 450px; /* Distance to cards */
+        height: 2px;
+        background: linear-gradient(
+          90deg,
+          #764ba2 0%,
+          rgba(118, 75, 162, 0) 100%
+        );
+        transform-origin: 0 0;
+        z-index: 1;
+      }
+
+      .connector::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        top: -4px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #764ba2;
+      }
+
+      /* Modules */
+      .module-card {
+        position: absolute;
+        width: 340px;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(10px);
+        border-radius: 16px;
+        padding: 20px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+        border-left: 6px solid #667eea;
+        z-index: 5;
+        transition: transform 0.3s ease;
+      }
+
+      .module-card:hover {
+        transform: scale(1.05);
+        z-index: 20;
+      }
+
+      .module-title {
+        font-size: 22px;
+        font-weight: 700;
+        color: #333;
+        margin-bottom: 12px;
+        border-bottom: 1px solid #eee;
+        padding-bottom: 8px;
+        display: flex;
+        align-items: center;
+      }
+
+      .module-title::before {
+        content: "";
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 50%;
+        margin-right: 10px;
+      }
+
+      .module-text {
+        font-size: 14px;
+        color: #555;
+        line-height: 1.6;
+      }
+
+      .module-text p {
+        margin: 5px 0;
+      }
+
+      /* Positioning - Polar Coordinates roughly */
+      /* Center is at 50% 50% */
+      /* Radius approx 450px */
+
+      /* Module 1: Top (approx -90 deg) -> Let's do 5 points: -90, -18, 54, 126, 198 (72 deg apart) */
+      /* Actually user asked for "Top Left, Top Right..." implied by the list order usually starting from top or top-left.
+           Let's distribute them:
+           1. Top (-90 deg)
+           2. Top Right (-18 deg)
+           3. Bottom Right (54 deg)
+           4. Bottom Left (126 deg) -> Wait, 5 items. 360/5 = 72.
+           Start at -90 (Top).
+           1. -90 deg
+           2. -18 deg
+           3. 54 deg
+           4. 126 deg
+           5. 198 deg
+           
+           Let's adjust to be visually balanced.
+           1: Top
+           2: Top Right
+           3: Bottom Right
+           4: Bottom Left
+           5: Top Left
+           
+           Let's try specific positions for better visual balance on 16:9
+        */
+
+      /* 1. AI 外呼流程 - Top */
+      .pos-1 {
+        top: 12%;
+        left: 50%;
+        transform: translate(-50%, 0);
+      }
+      .conn-1 {
+        transform: rotate(-90deg);
+        width: 280px;
+      }
+
+      /* 2. 催收 1.0/2.0 - Top Right */
+      .pos-2 {
+        top: 25%;
+        right: 12%;
+      }
+      .conn-2 {
+        transform: rotate(-25deg);
+        width: 380px;
+      }
+
+      /* 3. AI 监工 2.0 - Bottom Right */
+      .pos-3 {
+        bottom: 25%;
+        right: 12%;
+      }
+      .conn-3 {
+        transform: rotate(25deg);
+        width: 380px;
+      }
+
+      /* 4. 闭环管理 - Bottom Left */
+      .pos-4 {
+        bottom: 25%;
+        left: 12%;
+      }
+      .conn-4 {
+        transform: rotate(155deg);
+        width: 380px;
+      }
+
+      /* 5. 话术自迭代飞轮 - Top Left */
+      .pos-5 {
+        top: 25%;
+        left: 12%;
+      }
+      .conn-5 {
+        transform: rotate(205deg);
+        width: 380px;
+      }
+
+      /* Adjusting connector lengths and angles to match the fixed positions visually */
+      /* Since we are using fixed positions for cards, we can just use CSS lines or SVG for connectors. 
+           Let's use SVG for cleaner lines connecting center to cards.
+        */
+
+      svg.lines {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 2;
+        pointer-events: none;
+      }
+
+      line {
+        stroke: #d1d8e0;
+        stroke-width: 2;
+        stroke-dasharray: 5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="slide-container">
+      <!-- Background Blobs -->
+      <div class="bg-blob blob-1"></div>
+      <div class="bg-blob blob-2"></div>
+      <div class="bg-blob blob-3"></div>
+
+      <!-- SVG Connectors -->
+      <svg class="lines">
+        <!-- Center is 800, 450 -->
+        <!-- Card centers approx:
+                 1: 800, 12% + height/2 -> 800, 108 + 80 = 188
+                 2: 88% - width/2, 25% + height/2 -> 1408 - 170 = 1238, 225 + 80 = 305
+                 3: 1238, 675 - 80 = 595
+                 4: 192 + 170 = 362, 595
+                 5: 362, 305
+            -->
+        <defs>
+          <marker
+            id="arrow"
+            markerWidth="10"
+            markerHeight="10"
+            refX="0"
+            refY="3"
+            orient="auto"
+            markerUnits="strokeWidth"
+          >
+            <path d="M0,0 L0,6 L9,3 z" fill="#667eea" />
+          </marker>
+        </defs>
+
+        <!-- Lines from center (800, 450) to cards -->
+        <line
+          x1="800"
+          y1="450"
+          x2="800"
+          y2="280"
+          stroke="url(#grad1)"
+          stroke-width="3"
+          marker-end="url(#arrow)"
+        />
+        <line
+          x1="800"
+          y1="450"
+          x2="1150"
+          y2="350"
+          stroke="url(#grad1)"
+          stroke-width="3"
+          marker-end="url(#arrow)"
+        />
+        <line
+          x1="800"
+          y1="450"
+          x2="1150"
+          y2="600"
+          stroke="url(#grad1)"
+          stroke-width="3"
+          marker-end="url(#arrow)"
+        />
+        <line
+          x1="800"
+          y1="450"
+          x2="450"
+          y2="600"
+          stroke="url(#grad1)"
+          stroke-width="3"
+          marker-end="url(#arrow)"
+        />
+        <line
+          x1="800"
+          y1="450"
+          x2="450"
+          y2="350"
+          stroke="url(#grad1)"
+          stroke-width="3"
+          marker-end="url(#arrow)"
+        />
+
+        <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" style="stop-color: #764ba2; stop-opacity: 1" />
+          <stop offset="100%" style="stop-color: #667eea; stop-opacity: 1" />
+        </linearGradient>
+      </svg>
+
+      <!-- Center Hub -->
+      <div class="center-hub">
+        <div class="center-title">智能催收体系</div>
+        <div class="center-subtitle">
+          AI 外呼 · AI 监工<br />闭环管理 · 话术自迭代
+        </div>
+      </div>
+
+      <!-- Module 1 -->
+      <div class="module-card pos-1">
+        <div class="module-title">AI 外呼流程</div>
+        <div class="module-text">
+          <p>触达系统 → CC 系统 → 意图识别</p>
+          <p>→ 语音合成 → 外呼结果回收</p>
+        </div>
+      </div>
+
+      <!-- Module 2 -->
+      <div class="module-card pos-2">
+        <div class="module-title">催收 1.0 / 2.0</div>
+        <div class="module-text">
+          <p><strong>1.0：</strong>分层流程 + 意图识别 + 固定话术</p>
+          <p><strong>2.0：</strong>风格判断 Agent + 话术选择 Agent + RAG</p>
+        </div>
+      </div>
+
+      <!-- Module 3 -->
+      <div class="module-card pos-3">
+        <div class="module-title">AI 监工 2.0</div>
+        <div class="module-text">
+          <p>工程检查 + LLM 语义检查</p>
+          <p>准实时告警 + 告警分级</p>
+        </div>
+      </div>
+
+      <!-- Module 4 -->
+      <div class="module-card pos-4">
+        <div class="module-title">闭环管理</div>
+        <div class="module-text">
+          <p>异常打标 + 问题跟踪</p>
+          <p>生产复验 + 持续优化</p>
+        </div>
+      </div>
+
+      <!-- Module 5 -->
+      <div class="module-card pos-5">
+        <div class="module-title">话术自迭代飞轮</div>
+        <div class="module-text">
+          <p>Good / Bad Case 双环闭环</p>
+          <p>AI 监工 + VOC + 话术迭代 Agent + 组委会</p>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

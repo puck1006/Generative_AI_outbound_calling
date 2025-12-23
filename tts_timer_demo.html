@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>流式TTS计时演示</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 32px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .timer-display {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            margin-bottom: 30px;
+            box-shadow: 0 8px 25px rgba(240, 147, 251, 0.4);
+        }
+
+        .timer-display.stopped {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }
+
+        .timer-label {
+            font-size: 16px;
+            opacity: 0.9;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .timer-value {
+            font-size: 72px;
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        .timer-unit {
+            font-size: 24px;
+            opacity: 0.8;
+            margin-left: 8px;
+        }
+
+        .button-group {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        button {
+            padding: 20px;
+            font-size: 18px;
+            font-weight: 600;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(17, 153, 142, 0.4);
+        }
+
+        .btn-start:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(17, 153, 142, 0.6);
+        }
+
+        .btn-stop {
+            background: linear-gradient(135deg, #ee0979 0%, #ff6a00 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(238, 9, 121, 0.4);
+        }
+
+        .btn-stop:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(238, 9, 121, 0.6);
+        }
+
+        .btn-reset {
+            background: #f5f5f5;
+            color: #666;
+        }
+
+        .btn-reset:hover {
+            background: #e0e0e0;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .instructions {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 30px;
+        }
+
+        .instructions h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 20px;
+        }
+
+        .instructions ol {
+            margin-left: 20px;
+            color: #555;
+            line-height: 1.8;
+        }
+
+        .instructions li {
+            margin-bottom: 10px;
+        }
+
+        .instructions code {
+            background: #e0e0e0;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+
+        .status-bar {
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 16px;
+            color: #1976d2;
+            font-weight: 600;
+        }
+
+        .status-bar.running {
+            background: #fff3e0;
+            color: #f57c00;
+        }
+
+        .status-bar.stopped {
+            background: #e8f5e9;
+            color: #388e3c;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⏱️ 流式TTS计时器</h1>
+        <p class="subtitle">手动计时工具 - 测量从点击到听到声音的真实延迟</p>
+
+        <div class="timer-display" id="timerDisplay">
+            <div class="timer-label">⏱️ 计时器</div>
+            <div class="timer-value">
+                <span id="timer">0</span>
+                <span class="timer-unit">ms</span>
+            </div>
+        </div>
+
+        <div class="button-group">
+            <button class="btn-start" id="startBtn" onclick="startTimer()">
+                ▶️ 开始计时
+            </button>
+            <button class="btn-stop" id="stopBtn" onclick="stopTimer()" disabled>
+                ⏸️ 停止计时
+            </button>
+            <button class="btn-reset" onclick="resetTimer()">
+                🔄 重置
+            </button>
+            <button class="btn-reset" onclick="copyResult()">
+                📋 复制结果
+            </button>
+        </div>
+
+        <div class="instructions">
+            <h3>📖 使用说明</h3>
+            <ol>
+                <li><strong>准备</strong>：在终端中打开项目目录，准备运行 <code>python3 streaming_demo.py</code></li>
+                <li><strong>开始</strong>：点击 <strong>"开始计时"</strong> 按钮，<strong>同时</strong>在终端按回车运行Python脚本</li>
+                <li><strong>等待</strong>：观察计时器跳动，等待听到语音播放</li>
+                <li><strong>停止</strong>：一听到声音立即点击 <strong>"停止计时"</strong> 按钮</li>
+                <li><strong>记录</strong>：计时器显示的就是端到端延迟（从开始到听到声音的时间）</li>
+                <li><strong>对比</strong>：可以多次测试，对比不同文本或不同条件下的延迟</li>
+            </ol>
+        </div>
+
+        <div class="status-bar" id="statusBar">
+            准备就绪 - 点击"开始计时"并同时运行Python脚本
+        </div>
+    </div>
+
+    <script>
+        let timerInterval = null;
+        let startTime = 0;
+        let finalTime = 0;
+
+        function startTimer() {
+            startTime = Date.now();
+            finalTime = 0;
+            
+            document.getElementById('timerDisplay').classList.remove('stopped');
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+            
+            document.getElementById('statusBar').className = 'status-bar running';
+            document.getElementById('statusBar').textContent = '⏱️ 计时中... 听到声音后立即点击"停止计时"';
+            
+            timerInterval = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                document.getElementById('timer').textContent = elapsed;
+            }, 1);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                
+                finalTime = Date.now() - startTime;
+                document.getElementById('timer').textContent = finalTime;
+                
+                document.getElementById('timerDisplay').classList.add('stopped');
+                document.getElementById('startBtn').disabled = false;
+                document.getElementById('stopBtn').disabled = true;
+                
+                document.getElementById('statusBar').className = 'status-bar stopped';
+                document.getElementById('statusBar').textContent = `✅ 测量完成! 端到端延迟: ${finalTime}ms`;
+            }
+        }
+
+        function resetTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+            
+            startTime = 0;
+            finalTime = 0;
+            document.getElementById('timer').textContent = '0';
+            document.getElementById('timerDisplay').classList.remove('stopped');
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            
+            document.getElementById('statusBar').className = 'status-bar';
+            document.getElementById('statusBar').textContent = '准备就绪 - 点击"开始计时"并同时运行Python脚本';
+        }
+
+        function copyResult() {
+            if (finalTime > 0) {
+                const text = `端到端延迟: ${finalTime}ms`;
+                navigator.clipboard.writeText(text).then(() => {
+                    alert(`已复制: ${text}`);
+                });
+            } else {
+                alert('请先完成一次测量');
+            }
+        }
+
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!document.getElementById('startBtn').disabled) {
+                    startTimer();
+                } else if (!document.getElementById('stopBtn').disabled) {
+                    stopTimer();
+                }
+            } else if (e.code === 'KeyR') {
+                resetTimer();
+            }
+        });
+    </script>
+</body>
+</html>
+

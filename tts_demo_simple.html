@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>流式TTS演示 - 实时计时</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 32px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .metric-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .metric-label {
+            font-size: 12px;
+            opacity: 0.9;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .metric-value {
+            font-size: 36px;
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+        }
+
+        .metric-unit {
+            font-size: 14px;
+            opacity: 0.8;
+            margin-left: 4px;
+        }
+
+        .timer-card {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+
+        .timer-card.stopped {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }
+
+        .input-section {
+            margin-bottom: 30px;
+        }
+
+        .input-section label {
+            display: block;
+            margin-bottom: 10px;
+            color: #333;
+            font-weight: 600;
+        }
+
+        .input-section textarea {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            resize: vertical;
+            min-height: 120px;
+            font-family: inherit;
+            transition: border-color 0.3s;
+        }
+
+        .input-section textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        button {
+            flex: 1;
+            padding: 15px 30px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: #f5f5f5;
+            color: #666;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+
+        .log-section {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .log-section h3 {
+            margin-bottom: 15px;
+            color: #333;
+            font-size: 18px;
+        }
+
+        .log-item {
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: 'Courier New', monospace;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .log-info {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+
+        .log-success {
+            background: #e8f5e9;
+            color: #388e3c;
+        }
+
+        .log-warning {
+            background: #fff3e0;
+            color: #f57c00;
+            font-weight: 600;
+        }
+
+        .status-bar {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f0f0f0;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .status-bar.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 流式TTS实时演示</h1>
+        <p class="subtitle">点击按钮开始，观察从发送到播放的实时延迟（纯前端版本）</p>
+
+        <div class="metrics">
+            <div class="metric-card timer-card" id="timerCard">
+                <div class="metric-label">⏱️ 实时计时</div>
+                <div class="metric-value">
+                    <span id="timer">0</span>
+                    <span class="metric-unit">ms</span>
+                </div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">首包延迟</div>
+                <div class="metric-value">
+                    <span id="latency">--</span>
+                    <span class="metric-unit">ms</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="input-section">
+            <label for="textInput">输入要合成的文本：</label>
+            <textarea id="textInput" placeholder="请输入要合成的文本...">喂您好,请问是雷雨嘛?</textarea>
+        </div>
+
+        <div class="button-group">
+            <button class="btn-primary" id="startBtn" onclick="startDemo()">
+                🎵 开始演示
+            </button>
+            <button class="btn-secondary" onclick="clearLog()">
+                🗑️ 清空日志
+            </button>
+        </div>
+
+        <div class="log-section">
+            <h3>📋 实时日志</h3>
+            <div id="logContainer"></div>
+        </div>
+
+        <div class="status-bar" id="statusBar">
+            准备就绪 - 注意：这是纯前端演示，需要后端Python脚本配合
+        </div>
+    </div>
+
+    <script>
+        let timerInterval = null;
+        let startTime = 0;
+
+        function startTimer() {
+            startTime = Date.now();
+            document.getElementById('timerCard').classList.remove('stopped');
+            timerInterval = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                document.getElementById('timer').textContent = elapsed;
+            }, 10);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                document.getElementById('timerCard').classList.add('stopped');
+            }
+        }
+
+        function addLog(message, type = 'info') {
+            const logContainer = document.getElementById('logContainer');
+            const logItem = document.createElement('div');
+            logItem.className = `log-item log-${type}`;
+            logItem.textContent = message;
+            logContainer.appendChild(logItem);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('logContainer').innerHTML = '';
+        }
+
+        async function startDemo() {
+            const text = document.getElementById('textInput').value.trim();
+            if (!text) {
+                alert('请输入要合成的文本');
+                return;
+            }
+
+            // 重置状态
+            document.getElementById('timer').textContent = '0';
+            document.getElementById('latency').textContent = '--';
+            
+            const startBtn = document.getElementById('startBtn');
+            startBtn.disabled = true;
+            startBtn.textContent = '⏳ 运行中...';
+            
+            document.getElementById('statusBar').className = 'status-bar active';
+            document.getElementById('statusBar').textContent = '正在调用Python脚本...';
+
+            addLog('📤 开始调用 streaming_demo.py...', 'info');
+            
+            // 启动计时器
+            startTimer();
+
+            try {
+                // 调用Python脚本
+                const response = await fetch('http://localhost:8000/run_demo', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ text: text })
+                });
+
+                const result = await response.json();
+                
+                // 停止计时器
+                stopTimer();
+                
+                if (result.success) {
+                    const latency = result.latency;
+                    document.getElementById('latency').textContent = Math.round(latency);
+                    addLog(`✅ 完成! 首包延迟: ${Math.round(latency)}ms`, 'success');
+                    addLog(`🔊 音频文件: ${result.output_file}`, 'info');
+                    
+                    document.getElementById('statusBar').className = 'status-bar';
+                    document.getElementById('statusBar').textContent = '演示完成';
+                } else {
+                    addLog(`❌ 错误: ${result.error}`, 'warning');
+                    document.getElementById('statusBar').className = 'status-bar';
+                    document.getElementById('statusBar').textContent = '发生错误';
+                }
+                
+            } catch (error) {
+                stopTimer();
+                console.error('错误:', error);
+                addLog(`❌ 错误: ${error.message}`, 'warning');
+                addLog('💡 提示: 请确保后端服务正在运行 (python3 simple_server.py)', 'info');
+                document.getElementById('statusBar').className = 'status-bar';
+                document.getElementById('statusBar').textContent = '连接失败';
+            } finally {
+                startBtn.disabled = false;
+                startBtn.textContent = '🎵 开始演示';
+            }
+        }
+    </script>
+</body>
+</html>
+

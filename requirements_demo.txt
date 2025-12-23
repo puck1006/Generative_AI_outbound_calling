@@ -1,0 +1,13 @@
+# FastAPI 和 WebSocket
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+websockets>=14.0
+
+# HTTP 客户端
+httpx==0.25.2
+
+# YAML 配置
+pyyaml==6.0.1
+
+# 已有的依赖（如果需要）
+# mpg123 需要通过 brew install mpg123 安装
