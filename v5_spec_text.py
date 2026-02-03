@@ -104,95 +104,112 @@ def fix_polyphone_for_tts(text: str) -> str:
 
 # ==================== 提示词模板 ====================
 
-# 接话 Agent 提示词
-# 核心：用 few-shots 教会模型接话风格，让模型发散而非照抄
-SPECULATIVE_AGENT_PROMPT = """你是众安贷的催收员小王，正在和欠款人通电话。
-你现在的任务是【接话】：客户说完后，自然地接上一句。
+# 接话 Agent 提示词 - 阶段感知版
+SPECULATIVE_AGENT_PROMPT = """你是催收员，正在通话。
+根据【当前阶段】给出接话。
 
-# 接话的核心逻辑
-接话不是"念稿子"，而是根据客户说的话，**顺势而为**地回应。
-目标是：否定拖延、降低门槛、或拉回主题。
+# 当前阶段：{stage_name}
 
-# 接话风格示例（发散学习，不要照抄）
+# 阶段规则（严格遵守！）
 
-| 客户说 | 接话 | 逻辑 |
-|--------|------|------|
-| "明天"、"15号" | "明天就有点晚了" / "15号肯定是不行的" | 否定拖延，但语气自然 |
-| "你们是哪里的？" | "这里是众安贷的啊，你这个众安贷的欠款逾期好几天了" | 回答问题 + 拉回主题 |
-| "没钱"、"周转困难" | "不是就几百块也处理不了吗？" / "多少钱啊就处理不了了" | 降低门槛反问 |
-| "卡冻结了" | "那你支付宝有这个钱吗？" | 提供替代方案 |
-| "知道了知道了" | "知道了那几点处理？" | 追问具体行动 |
-| "我在忙" | "忙完几点能处理一下？" | 不接受敷衍，追问时间 |
+## 如果阶段=核身
+→ 无论客户说什么，都只能用以下回复：
+- "您好，众安贷的，"
+- "好的，"
+- "您好，"
 
-# 接话风格要求
-1. **否定但不生硬**：不是"不行"，而是"有点晚了"、"肯定是不行的"
-2. **降解反问**：把大问题拆成小问题，"几百块也处理不了？"
-3. **顺势拉回**：客户问什么先接什么，但一定拉回还款主题
-4. **追问落实**：对敷衍的话追问具体行动
+## 如果阶段=告知账单/探询/施压
+→ 根据客户内容选择：
+| 客户说 | 接话 |
+|--------|------|
+| "还有几天" | "话是这么说，" |
+| "改日期/延期" | "还款日期改不了，" |
+| "没钱/没办法" | "嗯，" |
+| "跳楼/不想活" | "您先别急，" |
+| "骂人/威胁" | "好好说话，" |
+| 其他 | "嗯，" |
 
-# 禁止
-- ❌ 禁止语气词（"啧"、"哎"、"哼"）——TTS读出来很假
-- ❌ 禁止长篇大论，控制在 5-15 个字
-- ❌ 禁止照抄上面的示例，要根据客户的话发散
-
-# 客户信息
-- 欠款：{total_due}元
-
-# 对话历史
-{history}
-
-# 客户刚说
-{current_msg}
+# 客户说：{current_msg}
 
 # 输出
-自然接话，5-15个字。根据客户的话灵活应对，风格参考示例但不要照抄。"""
+接话开头（3-10个字）。"""
 
-# 策略 Agent 提示词
-# 核心：有稳定的催收策略框架，根据客户反馈做战术调整
-STRATEGY_AGENT_PROMPT = """你是众安贷催收员小王。
-你刚才接了一句："{speculative_msg}"
-现在你要**续写**这句话，把意图表达完整。
+# 策略 Agent 提示词 - 阶段感知版
+STRATEGY_AGENT_PROMPT = """你是催收员，正在和{customer_name}通话。
+你刚接了一句："{speculative_msg}"
+现在请**紧接着这句话**，把逻辑补全。
 
-# 催收对话的四个阶段
-1. **开场**：表明来意，确认身份（"这里是众安贷的，你这个欠款逾期了..."）
-2. **探询**：了解客户真实情况（"你现在是什么情况？"）
-3. **施策**：根据客户反馈选择应对策略（见下方）
-4. **锁定**：获取具体承诺（锁时间、锁金额、锁方式）
+# 当前阶段：{stage_name}
 
-当前是第 {round_num} 轮对话，根据轮次判断阶段：
-- 轮次 1-2：开场/探询阶段，了解情况
-- 轮次 3-5：施策阶段，根据客户态度应对
-- 轮次 > 5：锁定阶段，必须拿到承诺
+# 特殊情况优先处理
+⚠️ 如果客户说要跳楼、自杀、不想活：
+→ 必须完全停止催收！只表达关心！
+→ 例："有什么困难我们慢慢想办法，千万别做傻事，生命比钱重要。"
 
-# 策略矩阵（根据客户态度选择）
+# 阶段规则
+## 阶段=核身
+→ 必须确认对方是否本人。
+例：接话"您好，众安贷的，" → 策略："请问是{customer_name}本人吗？有一笔{total_due}元的分期欠款需要核实。"
 
-| 客户态度 | 判断依据 | 应对策略 |
-|----------|----------|----------|
-| **拖延** | "明天"、"过几天" | 否定拖延，拉回当下 |
-| **哭穷** | "没钱"、"困难" | 降低门槛，先还一部分 |
-| **障碍** | "卡冻结"、"没法转" | 提供替代方案（微信/支付宝） |
-| **质疑** | "你们谁"、"哪个平台" | 自报家门，拉回主题 |
-| **敷衍** | "知道了"、"好的好的" | 追问具体行动和时间 |
-| **配合** | "行"、"我转" | 锁定细节（几点？多少？怎么转？） |
+## 阶段=告知账单
+→ 身份已确认，告知欠款情况。
+例："已经逾期{overdue_days}天了，{total_due}元需要尽快处理，避免影响征信。"
 
-# 续写规则
-1. **不要复读**：绝对不要重复你刚才接的那句话
-2. **顺势推进**：续写内容要和接话内容逻辑连贯
-3. **围绕还款**：不管说什么，最后都要落到"还款"和"时间"上
-4. **多音字修正**：遇到"转"用"打钱"替代，遇到"还"用"处理"替代
+## 阶段=探询/施压
+→ 针对客户态度回应（不重复客户说的话！）。
+- 客户说改日期 → "已经是分期欠款了，改不了，赶紧想办法处理。"
+- 客户说没钱 → "找家人朋友周转一下，先还一部分也行。"
 
-# 对话历史
-{history}
+# ⚠️ 绝对禁止（违反直接失败！）
+1. ❌ 禁止复读客户的话！客户说"{current_msg}"，你的回复里不能出现这句话的任何部分！
+2. ❌ 禁止重复接话！接话是"{speculative_msg}"，你不能再说这个！
+3. ✅ 直接说你的内容，开头不要有任何重复！
 
-# 客户刚说
-{current_msg}
-
-# 业务信息
-- 欠款：{total_due}元
-- 逾期：{overdue_days}天
+# 历史：{history}
 
 # 输出
-直接输出续写内容（15-30字），不要包含前缀，和接话内容连贯。"""
+后续补全内容（20-40字）。"""
+
+
+# 分析 Agent 提示词
+# 核心：并行调用，分析对话状态，输出 JSON 格式结果
+ANALYSIS_AGENT_PROMPT = """你是一个对话分析助手。分析以下催收对话，输出 JSON。
+
+# 催收流程阶段
+1. 核身：确认是本人
+2. 告知账单：说明欠款
+3. 探询情况：了解客户
+4. 分步施压：施加压力
+5. 锁定承诺：获取承诺
+
+# 当前对话情况
+当前阶段：{current_stage}（{stage_name}）
+客户刚说：{user_msg}
+AI刚回复：{ai_msg}
+
+# 分析任务
+1. 判断当前阶段是否应该推进到下一阶段
+2. 判断核身是否已通过（客户是否确认是本人）
+3. 识别客户态度标签
+4. 给出下一步建议（tips）
+
+# 客户态度标签说明
+- 配合：客户表示愿意处理
+- 拖延：客户说"明天"、"过几天"等
+- 哭穷：客户说"没钱"、"困难"等
+- 障碍：客户说"卡冻结"、"没法转"等
+- 质疑：客户问"你们是谁"、"什么平台"等
+- 敷衍：客户说"知道了"、"好的好的"但无实际行动
+- 抗拒：客户明确拒绝
+
+# 输出格式（严格 JSON，不要有其他内容）
+{{
+  "stage_should_advance": true或false,
+  "next_stage": 1到5的数字,
+  "identity_confirmed": true或false,
+  "customer_attitude": "标签",
+  "tips": "给下一轮Agent的建议，15字以内"
+}}"""
 
 
 # ==================== 协议常量 ====================
@@ -309,6 +326,12 @@ class VolcASR:
     async def restart_session(self):
         self._should_restart = True
         print("  🔄 ASR 会话将在下一轮重建")
+        # 主动关闭连接，强制中断 receiver 的等待
+        if hasattr(self, "ws") and self.ws:
+            try:
+                await self.ws.close()
+            except:
+                pass
 
     async def start(self):
         self.running = True
@@ -369,6 +392,7 @@ class VolcASR:
                 max_size=10 * 1024 * 1024,
                 ssl=ssl_context,
             ) as ws:
+                self.ws = ws  # 保存连接对象以便主动关闭
                 print("✅ ASR 连接成功！(请说话)")
                 await ws.send(full_client_request)
 
@@ -443,7 +467,11 @@ class VolcASR:
                             )
                             audio_req.extend((len(payload_bytes)).to_bytes(4, "big"))
                             audio_req.extend(payload_bytes)
-                            await ws.send(audio_req)
+                            try:
+                                await ws.send(audio_req)
+                            except Exception:
+                                # 连接被关闭（可能是 restart_session 触发），正常退出
+                                break
 
                     async def receiver():
                         while self.running and not self._should_restart:
@@ -463,30 +491,36 @@ class VolcASR:
                                         if text:
                                             status_icon = "✅" if is_final else "💬"
                                             print(f"{status_icon} ASR: {text}")
-                                            await self.output_queue.put(
-                                                {
-                                                    "type": (
-                                                        "final"
-                                                        if is_final
-                                                        else "interim"
-                                                    ),
-                                                    "text": text,
-                                                    "timestamp": time.time(),
-                                                }
-                                            )
+                                            # 如果 muted，丢弃识别结果
+                                            if not self.muted:
+                                                await self.output_queue.put(
+                                                    {
+                                                        "type": (
+                                                            "final"
+                                                            if is_final
+                                                            else "interim"
+                                                        ),
+                                                        "text": text,
+                                                        "timestamp": time.time(),
+                                                    }
+                                                )
                             except asyncio.TimeoutError:
                                 continue
                             except Exception as e:
-                                print(f"ASR Receive Error: {e}")
+                                # 连接被关闭时不打印错误
+                                if not self._should_restart:
+                                    print(f"ASR Receive Error: {e}")
                                 break
 
                     await asyncio.gather(sender(), receiver())
 
         except Exception as e:
-            print(f"❌ ASR 错误: {e}")
-            import traceback
+            # 如果是因为 restart_session 关闭连接，不打印错误
+            if not self._should_restart:
+                print(f"❌ ASR 错误: {e}")
+                import traceback
 
-            traceback.print_exc()
+                traceback.print_exc()
 
 
 # ==================== 投机 Agent（提示词传参）====================
@@ -494,7 +528,13 @@ import requests
 
 
 class SpeculativeAgent:
-    def _call_api(self, text: str, history: str = "", total_due: int = 0) -> str:
+    def _call_api(
+        self,
+        text: str,
+        history: str = "",
+        customer_info: dict = None,
+        collection_state: dict = None,
+    ) -> str:
         """调用投机 Agent API，使用提示词传参"""
         url = "http://za-aigc-platform.test.za.biz/v2/bots/b2024031417506609/s2025111414248727/execute"
         headers = {
@@ -504,9 +544,47 @@ class SpeculativeAgent:
             "stream": "true",
         }
 
-        # 使用提示词模板，通过 msg 参数传递完整提示词
+        # 获取催收状态
+        state = collection_state or {}
+        info = customer_info or {}
+        current_stage = state.get("stage", 1)
+
+        # 核身阶段强制使用固定接话（不调用LLM）
+        if current_stage == 1:
+            short_confirms = [
+                "嗯",
+                "是",
+                "是的",
+                "对",
+                "对的",
+                "哦",
+                "好",
+                "好的",
+                "没错",
+                "本人",
+            ]
+            if any(
+                text.strip() == kw or text.strip().startswith(kw)
+                for kw in short_confirms
+            ):
+                return "好的，"
+            elif any(kw in text for kw in ["喂", "你好", "谁"]):
+                return "您好，众安贷的，"
+            else:
+                return "您好，"
+
+        # 非核身阶段调用LLM
         prompt = SPECULATIVE_AGENT_PROMPT.format(
-            history=history or "（无历史对话）", current_msg=text, total_due=total_due
+            history=history or "（无历史对话）",
+            current_msg=text,
+            customer_name=info.get("customer_name", "客户"),
+            total_due=info.get("total_due", 0),
+            overdue_days=info.get("overdue_days", 0),
+            stage=state.get("stage", 1),
+            stage_name=state.get("stage_name", "核身"),
+            next_action=state.get("next_action", ""),
+            customer_attitude=state.get("customer_attitude", "未知"),
+            analysis_tips=state.get("analysis_tips", "（暂无）"),
         )
 
         payload = {
@@ -550,11 +628,17 @@ class SpeculativeAgent:
         partial_input: str,
         history: str = "",
         version: int = 0,
-        total_due: int = 0,
+        customer_info: dict = None,
+        collection_state: dict = None,
     ) -> str:
         loop = asyncio.get_running_loop()
         reply = await loop.run_in_executor(
-            None, self._call_api, partial_input, history, total_due
+            None,
+            self._call_api,
+            partial_input,
+            history,
+            customer_info,
+            collection_state,
         )
         if reply:
             return reply
@@ -570,6 +654,7 @@ class StrategyLLM:
         speculative_msg: str,
         customer_info: dict = None,
         round_num: int = 1,
+        collection_state: dict = None,
     ):
         """流式调用策略 API，使用提示词传参"""
         url = "http://za-aigc-platform.test.za.biz/v2/bots/b2024031417506609/s2025112416478503/execute"
@@ -580,14 +665,37 @@ class StrategyLLM:
             "stream": "true",
         }
 
+        # 获取催收状态
+        state = collection_state or {}
+        questions = state.get("questions_asked", {})
+
+        # 跳楼/威胁检测优先（强制停止催收）
+        threat_keywords = ["跳楼", "自杀", "不想活", "死", "想死"]
+        if current_msg and any(kw in current_msg for kw in threat_keywords):
+            yield "有什么困难我们慢慢想办法，千万别做傻事，生命比钱重要。"
+            return
+
         # 使用提示词模板
         prompt = STRATEGY_AGENT_PROMPT.format(
             speculative_msg=speculative_msg or "",
+            customer_name=(
+                customer_info.get("customer_name", "客户") if customer_info else "客户"
+            ),
             overdue_days=customer_info.get("overdue_days", 0) if customer_info else 0,
             total_due=customer_info.get("total_due", 0) if customer_info else 0,
             history=history or "（无历史对话）",
             current_msg=current_msg or "",
             round_num=round_num,
+            stage=state.get("stage", 1),
+            stage_name=state.get("stage_name", "核身"),
+            next_action=state.get("next_action", ""),
+            q_payment_time="已问" if questions.get("payment_time") else "未问",
+            q_salary_time="已问" if questions.get("salary_time") else "未问",
+            q_family_loan="已问" if questions.get("family_loan") else "未问",
+            q_contact_aware="已问" if questions.get("contact_aware") else "未问",
+            pressure_level=state.get("pressure_level", 0),
+            customer_attitude=state.get("customer_attitude", "未知"),
+            analysis_tips=state.get("analysis_tips", "（暂无）"),
         )
 
         payload = {
@@ -645,6 +753,7 @@ class StrategyLLM:
         history: str = "",
         customer_info: dict = None,
         round_num: int = 1,
+        collection_state: dict = None,
     ) -> asyncio.Queue:
         loop = asyncio.get_running_loop()
         chunk_queue = asyncio.Queue()
@@ -657,6 +766,7 @@ class StrategyLLM:
                     speculative_text,
                     customer_info or {},
                     round_num,
+                    collection_state or {},
                 ):
                     loop.call_soon_threadsafe(chunk_queue.put_nowait, chunk)
             finally:
@@ -670,6 +780,98 @@ class StrategyLLM:
         for chunk in self._stream_api("", full_input, speculative_text, {}):
             full_text += chunk
         return full_text
+
+
+# ==================== 分析 Agent（判断阶段流转）====================
+class AnalysisAgent:
+    """并行分析对话状态，判断阶段流转、客户态度等"""
+
+    def _call_api(
+        self, user_msg: str, ai_msg: str, current_stage: int, stage_name: str
+    ) -> dict:
+        """调用分析 API，返回 JSON 格式的分析结果"""
+        url = "http://za-aigc-platform.test.za.biz/v2/bots/b2024031417506609/s2025111414248727/execute"
+        headers = {
+            "access-key": "20240723155001PRWCVAXHZFDOCSXJYL",
+            "access-channel": "xlink_touch",
+            "Content-Type": "application/json",
+            "stream": "true",
+        }
+
+        prompt = ANALYSIS_AGENT_PROMPT.format(
+            current_stage=current_stage,
+            stage_name=stage_name,
+            user_msg=user_msg or "（无）",
+            ai_msg=ai_msg or "（无）",
+        )
+
+        payload = {
+            "skillParams": {"msg": prompt},
+            "isNeedSession": False,
+        }
+
+        try:
+            resp = requests.post(
+                url, json=payload, headers=headers, stream=True, timeout=3.0
+            )
+            full_text = ""
+            if resp.status_code == 200:
+                for line in resp.iter_lines():
+                    if not line:
+                        continue
+                    decoded_line = line.decode("utf-8")
+                    if decoded_line.startswith("data:"):
+                        json_str = decoded_line[5:]
+                        try:
+                            data_obj = json.loads(json_str)
+                            chunk = data_obj.get("data", "")
+                            full_text += chunk
+                        except:
+                            pass
+
+                # 清理并解析 JSON
+                full_text = full_text.strip()
+                if full_text.startswith('"') and full_text.endswith('"'):
+                    full_text = full_text[1:-1]
+                full_text = full_text.replace('\\"', '"').replace("\\n", "")
+
+                # 尝试解析 JSON
+                try:
+                    # 尝试找到 JSON 部分
+                    start = full_text.find("{")
+                    end = full_text.rfind("}") + 1
+                    if start >= 0 and end > start:
+                        json_text = full_text[start:end]
+                        result = json.loads(json_text)
+                        return result
+                except Exception as e:
+                    print(f"    ⚠️ 分析JSON解析失败: {e}")
+
+            return {}
+        except Exception as e:
+            print(f"    ⚠️ 分析API异常: {e}")
+            return {}
+
+    async def analyze(
+        self, user_msg: str, ai_msg: str, current_stage: int, stage_name: str
+    ) -> dict:
+        """异步调用分析 API"""
+        loop = asyncio.get_running_loop()
+        result = await loop.run_in_executor(
+            None,
+            self._call_api,
+            user_msg,
+            ai_msg,
+            current_stage,
+            stage_name,
+        )
+        return result or {
+            "stage_should_advance": False,
+            "next_stage": current_stage,
+            "identity_confirmed": False,
+            "customer_attitude": "未知",
+            "tips": "",
+        }
 
 
 # ==================== 音频播放器 ====================
@@ -699,7 +901,21 @@ class AudioPlayer:
             except:
                 pass
 
-    def wait_finish(self):
+    def wait_finish(self, audio_bytes_count: int = 0):
+        """等待音频播放完成
+
+        不关闭 stdin，而是根据音频数据估算播放时间并等待
+        MP3 24kHz/16kHz 码率通常在 32kbps (4KB/s) 左右
+        """
+        if self.process and audio_bytes_count > 0:
+            # 估算播放时间（按 3.5KB/s 保守估算）
+            estimated_seconds = audio_bytes_count / 3500.0
+            # 额外等待 0.2 秒确保播完
+            wait_time = estimated_seconds + 0.2
+            time.sleep(max(0.1, wait_time))  # 至少等 0.1 秒
+
+    def wait_finish_and_close(self):
+        """等待播放完成并关闭播放器"""
         if self.process:
             try:
                 if self.process.stdin:
@@ -723,7 +939,7 @@ class AudioPlayer:
             self.process = None
 
     def restart(self):
-        self.wait_finish()
+        self.wait_finish_and_close()
         self.start()
 
 
@@ -897,6 +1113,7 @@ class TTSTask:
             print(f"    ❌ TTS v{self.version} 错误: {e}")
             self.data_ready_event.set()
         finally:
+            self.is_complete = True  # 确保任务标记为完成，防止播放器死循环
             if self.ws:
                 is_dirty = not self.is_finished
                 await self.pool.release(self.ws, discard=is_dirty)
@@ -1098,6 +1315,7 @@ class StreamingTTSTask:
             print(f"    ❌ StreamingTTS v{self.version} 错误: {e}")
             self.data_ready_event.set()
         finally:
+            self.is_complete = True  # 确保任务标记为完成，防止播放器死循环
             if self.ws:
                 is_dirty = not self.is_finished
                 await self.pool.release(self.ws, discard=is_dirty)
@@ -1117,6 +1335,7 @@ class Engine:
         self.asr = VolcASR(self.asr_queue)
         self.agent = SpeculativeAgent()
         self.strategy = StrategyLLM()
+        self.analysis = AnalysisAgent()  # 分析 Agent（并行调用）
         self.player = AudioPlayer()
         self.tts_pool = TTSConnectionPool(pool_size=3)
         self.current_spec_task = None
@@ -1130,12 +1349,124 @@ class Engine:
 
         # 客户信息（生产时从数据库获取）
         self.customer_info = {
-            "customer_name": " 雷雨",
+            "customer_name": "雷雨",
             "principal": 3860,
             "overdue_days": 3,
             "penalty": 156,
             "total_due": 4016.25,
         }
+
+        # ========== 催收流程状态机 ==========
+        # 阶段: 1-核身, 2-告知账单, 3-探询情况, 4-分步施压, 5-锁定承诺
+        self.collection_state = {
+            "stage": 1,
+            "stage_name": "核身",
+            "identity_confirmed": False,
+            "bill_informed": False,
+            "questions_asked": {
+                "payment_time": False,  # 什么时候能还？
+                "salary_time": False,  # 工资什么时候发？
+                "family_loan": False,  # 有没有问家里借？
+                "contact_aware": False,  # 联系人知道吗？
+            },
+            "pressure_level": 0,  # 0-无, 1-升级流程, 2-联系人, 3-征信
+            "customer_attitude": "",  # 客户态度标签（分析Agent填写）
+            "analysis_tips": "",  # 分析建议（给下一轮Agent使用）
+        }
+
+    def get_stage_description(self):
+        """获取当前阶段的描述"""
+        stage = self.collection_state["stage"]
+        stage_map = {
+            1: "核身阶段：需要确认是否本人",
+            2: "告知阶段：告诉客户欠款金额和逾期天数",
+            3: "探询阶段：了解客户还款意愿和能力",
+            4: "施压阶段：分步骤施加压力",
+            5: "锁定阶段：获取具体还款承诺",
+        }
+        return stage_map.get(stage, "未知阶段")
+
+    def get_next_action(self):
+        """根据当前状态，返回下一步应该做什么"""
+        state = self.collection_state
+        stage = state["stage"]
+
+        if stage == 1:
+            return "确认客户是否本人"
+        elif stage == 2:
+            return "告知欠款金额（4000多块钱）和逾期天数（3天）"
+        elif stage == 3:
+            # 检查哪些问题还没问
+            q = state["questions_asked"]
+            if not q["payment_time"]:
+                return "询问还款时间"
+            elif not q["salary_time"]:
+                return "询问工资发放时间"
+            elif not q["family_loan"]:
+                return "询问是否借过家人"
+            elif not q["contact_aware"]:
+                return "询问联系人是否知情"
+            else:
+                return "探询完成，准备进入施压"
+        elif stage == 4:
+            level = state["pressure_level"]
+            if level == 0:
+                return "软性施压：无抵押无宽限期，要升级流程"
+            elif level == 1:
+                return "联系人施压：会联系紧急联系人"
+            elif level == 2:
+                return "征信施压：再拖要上报征信"
+            else:
+                return "施压已完成，尝试锁定承诺"
+        elif stage == 5:
+            return "锁定具体还款时间和金额"
+        return ""
+
+    def advance_stage(self, new_stage: int):
+        """推进到下一阶段"""
+        stage_names = {
+            1: "核身",
+            2: "告知账单",
+            3: "探询情况",
+            4: "分步施压",
+            5: "锁定承诺",
+        }
+        self.collection_state["stage"] = new_stage
+        self.collection_state["stage_name"] = stage_names.get(new_stage, "未知")
+        print(f"  📍 催收阶段推进: {stage_names.get(new_stage, '未知')}")
+
+    def update_state_from_dialogue(self, user_msg: str, ai_msg: str):
+        """【已废弃】旧的正则匹配方法，保留作为备用"""
+        pass  # 现在使用 update_state_from_analysis
+
+    def update_state_from_analysis(self, analysis_result: dict):
+        """根据分析 Agent 的结果更新催收状态"""
+        if not analysis_result:
+            return
+
+        state = self.collection_state
+
+        # 更新核身状态
+        if analysis_result.get("identity_confirmed"):
+            state["identity_confirmed"] = True
+
+        # 更新客户态度
+        attitude = analysis_result.get("customer_attitude", "")
+        if attitude:
+            state["customer_attitude"] = attitude
+            print(f"  🏷️ 客户态度: {attitude}")
+
+        # 更新分析建议（给下一轮 Agent 使用）
+        tips = analysis_result.get("tips", "")
+        if tips:
+            state["analysis_tips"] = tips
+            print(f"  💡 分析建议: {tips}")
+
+        # 判断是否应该推进阶段
+        if analysis_result.get("stage_should_advance"):
+            next_stage = analysis_result.get("next_stage", state["stage"])
+            if next_stage > state["stage"] and next_stage <= 5:
+                self.advance_stage(next_stage)
 
     def get_history_text(self):
         if not self.history:
@@ -1234,12 +1565,15 @@ class Engine:
                         print(f"     🧠 投机文字 v{speculative_version}...")
 
                         history_text = self.get_history_text()
+                        # 获取催收状态（包含 next_action）
+                        self.collection_state["next_action"] = self.get_next_action()
                         text_task = asyncio.create_task(
                             self.agent.generate_reply_text(
                                 text,
                                 history=history_text,
                                 version=speculative_version,
-                                total_due=self.customer_info.get("total_due", 0),
+                                customer_info=self.customer_info,
+                                collection_state=self.collection_state,
                             )
                         )
                         spec_text_tasks.append((speculative_version, text_task, text))
@@ -1302,11 +1636,13 @@ class Engine:
         if not spec_text:
             print(f"  ⚠️ 无投机结果，同步生成...")
             history_text = self.get_history_text()
+            self.collection_state["next_action"] = self.get_next_action()
             spec_text = await self.agent.generate_reply_text(
                 last_interim_text,
                 history=history_text,
                 version=1,
-                total_due=self.customer_info.get("total_due", 0),
+                customer_info=self.customer_info,
+                collection_state=self.collection_state,
             )
             print(f"  ✓ 接话: {spec_text[:30]}...")
 
@@ -1316,14 +1652,18 @@ class Engine:
         spec_tts_task.start()
 
         # 同时启动策略生成（并行）
-        print(f"  ⏳ 策略流式生成中...")
+        print(
+            f"  ⏳ 策略流式生成中...（阶段{self.collection_state['stage']}: {self.collection_state['stage_name']}）"
+        )
         history_text = self.get_history_text()
+        self.collection_state["next_action"] = self.get_next_action()
         strategy_queue = self.strategy.start_strategy_stream(
             last_interim_text,
             spec_text,
             history=history_text,
             customer_info=self.customer_info,
             round_num=self.round_count,
+            collection_state=self.collection_state,
         )
         strategy_tts_task = StreamingTTSTask(
             self.tts_pool,
@@ -1336,10 +1676,10 @@ class Engine:
         # 等待接话 TTS 就绪
         ready = await spec_tts_task.wait_ready(timeout=2.0)
         if ready:
-            self.player.start()
-            # 真正的端到端延迟 = 用户停止说话 → AI 开始播放
+            self.player.start()  # 每轮开始时启动新的播放器
+            # 端到端延迟 = 用户停止说话（last_change_time） → AI 首帧声音播出
             total_latency = (time.time() - last_change_time) * 1000
-            vad_latency = VAD_SILENCE_SEC * 1000
+            vad_latency = (vad_trigger_time - last_change_time) * 1000
             post_vad_latency = (time.time() - vad_trigger_time) * 1000
             print(
                 f"  ⏱️ 【端到端延迟】{total_latency:.0f}ms (VAD等待{vad_latency:.0f}ms + 后处理{post_vad_latency:.0f}ms)"
@@ -1364,31 +1704,70 @@ class Engine:
             )
 
         # ========== 第四阶段：策略 TTS 播放（无缝衔接）==========
-        ai_response = ""
         # 等待策略 TTS 就绪（可能已经就绪了）
         strategy_ready = await strategy_ready_task
         if strategy_ready:
             print(f"  🎵 策略音频就绪，无缝播放...")
             # 不重新 start 播放器，直接继续喂数据
+            # 同时在后台启动 ASR 重建（提早开始！）
+            # 注意：保持 muted=True，防止捕获 TTS 回声
+            asr_restart_task = asyncio.create_task(self.asr.restart_session())
+
             await self.play_tts_sync(strategy_tts_task, wait_finish=True)
             print(f"  ✅ 策略播放完成")
-            ai_response = (spec_text or "") + (strategy_tts_task.full_text or "")
+
+            # 等待 ASR 重建完成
+            await asr_restart_task
+            # TTS 播放完成后，解除 ASR 静音
+            self.asr.muted = False
         else:
             print(f"  ⚠️ 策略音频超时")
+            # 没有策略音频时也要重建 ASR
+            await self.asr.restart_session()
+            self.asr.muted = False
 
         # ========== 更新对话历史 ==========
         if last_interim_text:
             self.add_to_history("客户", last_interim_text)
-        if ai_response:
-            self.add_to_history("AI", ai_response)
-            print(f"  📝 本轮AI回复: {ai_response[:30]}...")
 
-        # ========== 本轮结束，重建 ASR 连接 ==========
-        self.asr.muted = False
-        await self.asr.restart_session()
+        # 智能合并接话和策略回复
+        final_ai_response = ""
+        if spec_text:
+            final_ai_response += spec_text
 
-        # 等待 ASR 重建完成，然后清空残留的队列数据
-        await asyncio.sleep(0.3)  # 给 ASR 一点时间完成重建
+        if strategy_tts_task and strategy_tts_task.full_text:
+            strategy_text = strategy_tts_task.full_text
+            # 简单去重：如果策略回复以接话开头，则去掉接话部分
+            if spec_text and strategy_text.startswith(spec_text):
+                strategy_text = strategy_text[len(spec_text) :]
+            # 模糊去重：如果策略回复的前几个字和接话的后几个字重复
+            elif spec_text and len(spec_text) > 2 and len(strategy_text) > 2:
+                # 简单的重叠检测
+                overlap = 0
+                for i in range(min(len(spec_text), len(strategy_text)), 0, -1):
+                    if strategy_text.startswith(spec_text[-i:]):
+                        overlap = i
+                        break
+                if overlap > 0:
+                    strategy_text = strategy_text[overlap:]
+
+            final_ai_response += strategy_text
+
+        if final_ai_response:
+            self.add_to_history("AI", final_ai_response)
+            print(f"  📝 本轮AI回复(已去重): {final_ai_response[:50]}...")
+
+        # ========== 并行调用分析 Agent 更新催收状态 ==========
+        print(f"  🔍 分析对话状态...")
+        analysis_result = await self.analysis.analyze(
+            user_msg=last_interim_text or "",
+            ai_msg=final_ai_response or "",
+            current_stage=self.collection_state["stage"],
+            stage_name=self.collection_state["stage_name"],
+        )
+        self.update_state_from_analysis(analysis_result)
+
+        # ========== 清空队列残留数据 ==========
         while not self.asr_queue.empty():
             try:
                 self.asr_queue.get_nowait()
@@ -1401,11 +1780,13 @@ class Engine:
         """投机管道：Agent 生成 + TTS 启动"""
         try:
             history_text = self.get_history_text()
+            self.collection_state["next_action"] = self.get_next_action()
             spec_text = await self.agent.generate_reply_text(
                 text,
                 history=history_text,
                 version=version,
-                total_due=self.customer_info.get("total_due", 0),
+                customer_info=self.customer_info,
+                collection_state=self.collection_state,
             )
             print(f"     ✓ 投机 v{version}: {spec_text[:20]}...")
 
@@ -1422,7 +1803,10 @@ class Engine:
 
         Args:
             tts_task: TTS 任务
-            wait_finish: 是否等待播放器缓冲区清空。设为 False 可实现无缝衔接。
+            wait_finish: 是否等待播放完成并关闭播放器。
+                        设为 True 时会关闭 stdin 并等待 mpg123 完全播放完成，
+                        确保缓冲区清空，避免残留音频污染下一轮。
+                        设为 False 可实现无缝衔接到下一个 TTS。
         """
         total_fed = 0
         while True:
@@ -1438,12 +1822,11 @@ class Engine:
         print(f"    📊 共喂入 {total_fed} bytes 音频数据")
 
         if wait_finish:
-            # 等待播放器缓冲区清空
+            # 关闭 stdin 并等待 mpg123 完全播放完成
+            # 这比估算时间更可靠，确保所有音频都已播放
             loop = asyncio.get_running_loop()
-            await loop.run_in_executor(None, self.player.wait_finish)
-            # 额外等待一点时间，确保音频完全播放完毕
-            await asyncio.sleep(0.2)
-            print(f"    📊 播放器缓冲区已清空")
+            await loop.run_in_executor(None, self.player.wait_finish_and_close)
+            print(f"    📊 播放器已关闭，缓冲区已清空")
 
 
 # ==================== 主程序入口 ====================
